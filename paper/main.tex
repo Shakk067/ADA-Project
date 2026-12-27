@@ -1,0 +1,630 @@
+% How Low-Dimensional Is Equity Momentum? Sparse Replication and the Stability of Its Representation
+% Individual project, Advanced Data Analytics, HEC Lausanne, autumn 2026.
+%
+% Compile from this folder with pdfLaTeX. If siamart171218.cls (Overleaf template "Template for SIAM Journals",
+% requirement 4.4) is in this folder, the paper uses the SIAM class; otherwise it falls back on the article class
+% with a similar text block.
+% Figures are read from ../figures/ and tables from ../tables/ (written by code/07_paper_tables.ipynb);
+% on Overleaf, upload the folders figures/ and tables/ next to this file.
+% Text in red (\fillin) is to be completed by the author.
+
+\newif\ifsiam
+\IfFileExists{siamart171218.cls}{\siamtrue}{\siamfalse}
+\ifsiam
+  \documentclass[final,onefignum,onetabnum]{siamart171218}
+\else
+  \documentclass[10pt]{article}
+  \usepackage[letterpaper,textwidth=5.125in,textheight=8.25in]{geometry}
+  \usepackage{amsmath,amssymb}
+  \newcommand{\headers}[2]{}
+  \newcommand{\email}[1]{\texttt{#1}}
+  \newenvironment{keywords}{\par\medskip\noindent\textbf{Keywords.} }{\par}
+  \newenvironment{AMS}{\par\noindent\textbf{AMS subject classifications.} }{\par}
+  \usepackage[hidelinks]{hyperref}
+  \makeatletter   % run-in subsection headings, as in the SIAM class
+  \renewcommand\subsection{\@startsection{subsection}{2}{\z@}{1.5ex plus .5ex minus .2ex}{-1em}{\normalfont\bfseries}}
+  \makeatother
+\fi
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{url}
+
+\ifsiam   % layout adjustments to the SIAM class
+  \setlength{\oddsidemargin}{\dimexpr(\paperwidth-\textwidth)/2-1in\relax}   % text block centred on the page
+  \setlength{\evensidemargin}{\oddsidemargin}
+  \makeatletter   % more space before sections and subsections (1.3ex in the class)
+  \setlength{\@sectionspace}{3ex \@plus 1ex \@minus .5ex}
+  \renewcommand\section{\@startsection{section}{1}{.25in}{3ex \@plus 1ex \@minus .5ex}{-.5em \@plus -.1em}%
+    {\reset@font\normalsize\bfseries}}
+  \renewcommand\subsection{\@startsection{subsection}{2}{.25in}{2ex \@plus .5ex \@minus .3ex}{-.5em \@plus -.1em}%
+    {\reset@font\normalsize\bfseries}}
+  \makeatother
+  \AddToHook{env/abstract/begin}{\leftskip=.3in \rightskip=.3in}   % abstract, keywords and classification centred
+  \AddToHook{env/keywords/begin}{\leftskip=.3in \rightskip=.3in}
+  \AddToHook{env/AMS/begin}{\leftskip=.3in \rightskip=.3in}
+\fi
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.8}
+\graphicspath{{../figures/}{figures/}}
+\newcommand{\inputtable}[1]{\IfFileExists{../tables/#1}{\input{../tables/#1}}{\input{tables/#1}}}
+\newcommand{\fillin}[1]{\textcolor{red}{[#1]}}
+
+\title{How Low-Dimensional Is Equity Momentum? Sparse Replication and the Stability of Its
+Representation}
+\author{Ishac Chekara}
+
+
+\begin{document}
+\maketitle
+\vspace*{\fill}   % abstract centred vertically on the first page
+\begin{abstract}
+Equity momentum is measured by long--short portfolios of several hundred stocks. This paper asks how many traded
+assets are needed to reproduce such a factor, and whether these assets remain the same over time. The momentum factor
+(UMD) is replicated from the 500 largest U.S.\ stocks in rolling windows, with every choice made on past data, and the
+replicas are evaluated on the following month over 1995--2024. In the main analysis, the Lasso combines 24 portfolios
+sorted on the return of a single past month, and the number of stocks held by the replica is then limited. With 25
+stocks, the replica explains 51\% of the factor's variance, against 55\% without a limit (about 500 stocks) and 59\%
+for a momentum rule with 24 stocks. The stocks are renewed quickly: 28\% of them remain selected one month later and
+6\% one year later, about as many as in a random draw, whereas the past months that define momentum are selected in
+90\% of the windows. In a second analysis, principal component regression, clustering, the Lasso, the Elastic Net and
+ridge regression receive the returns of the stocks only, without any sorting: tuned on past data, they explain at most
+21\% of the variance, and the Lasso, with a median of 16 stocks, 14\%. Momentum can be represented by a few dozen stocks, but not
+by the same ones over time: its stable element is the ranking on past returns.
+\end{abstract}
+\vspace*{\fill}
+
+\newpage
+
+\section{Introduction}
+
+Stocks with high returns over the past year tend to outperform stocks with low returns over the following months
+\cite{JT93}. The effect is measured by factor portfolios such as UMD, the momentum factor of Carhart's four-factor
+model \cite{Car97}, which buys past winners and sells past losers among all listed stocks and re-sorts them every
+month. This paper asks how low-dimensional equity momentum is, and how stable its sparse representation is over time:
+can a small set of liquid assets, selected from past data only, reproduce the factor's returns out of sample, and do
+the selected assets remain the same across estimation windows and market periods?
+
+Sparse replication is common for targets whose exposures change slowly, such as mutual funds \cite{Sha92}, hedge funds
+\cite{HL07} and stock indices \cite{BFP18}. A momentum factor differs because its holdings change every month with the
+stocks' past returns. This sets a limit to the question as it is first formulated, which became clear in the course of
+the project: a regression on individual stocks gives each stock one weight for the whole estimation window, whereas a
+stock stays among the extreme winners or losers for about three months. A list of stocks with
+fixed weights is therefore unlikely to represent momentum, whatever the method that selects it. The paper takes this limit into account and proceeds in two
+steps.
+
+The main analysis lets the stocks follow the ranking. The candidates are 24 portfolios, each sorted on the return of a
+single past month; the Lasso selects and weights them, the result is converted into weights on the stocks, and the
+number of stocks is limited to 100, 50, 25, 10 and 5. The second analysis removes the sorting: principal component
+regression (PCR), hierarchical clustering, the Lasso, the Elastic Net and ridge regression are left to reproduce the
+factor from the returns of the stocks alone, which measures how much of the main result is due to the ranking. Both
+analyses compare the replicas with a naive momentum rule that holds the stocks with the most extreme past returns.
+
+With 25 stocks, the main replica explains 51\% of the factor's variance over 1995--2024, but its stocks are renewed
+almost entirely within a year. Without the sorting, the models tuned by validation explain at most 21\%. Section~\ref{sec:question} states the question and reviews the literature, Sections~\ref{sec:method}
+to~\ref{sec:implementation} present the methodology, the data and the implementation, Section~\ref{sec:results} the
+results, and Section~\ref{sec:conclusion} concludes.
+
+% ======================================================================================================================
+\section{The research question and the relevant literature}\label{sec:question}
+
+\subsection{Research question}
+Let $f_t$ be the return of the momentum factor in month $t$ and $r_{i,t}$ the excess return of stock $i$. A replica
+estimated at the end of month $t$ predicts the factor in month $t+1$ by
+\begin{equation}\label{eq:replica}
+  \hat f_{t+1} = a_t + \sum_{i \in C_t} w_{i,t}\, r_{i,t+1},
+\end{equation}
+where $C_t$ is the set of candidate stocks and $a_t$ and $w_{i,t}$ are estimated with data up to month $t$. A replica
+is therefore a portfolio of the selected stocks $S_t = \{ i : w_{i,t} \neq 0 \}$ plus a constant. The research question,
+how low-dimensional momentum is and how stable its sparse representation is, gives two questions. (Q1) How many stocks
+does a replica need for a given out-of-sample replication quality? (Q2) How stable is the representation over time,
+for the stocks and for the characteristics that select them? They are answered with candidates sorted on past returns,
+so that the weights $w_{i,t}$ can follow the ranking of the stocks. A third question completes them. (Q3) What do the
+Lasso and other statistical learning models achieve when they receive the returns of the stocks only? The question is
+methodological: the factor is freely available, and the aim is to measure how it can be represented by traded assets,
+which bears on hedging a momentum exposure with few positions and on what the factor is made of.
+
+\subsection{Related literature}
+\emph{Momentum.} Jegadeesh and Titman \cite{JT93} show that past winners outperform past losers over three to twelve
+months, and Carhart \cite{Car97} adds a momentum factor to the model of Fama and French \cite{FF93}. The most recent
+month is left out of the formation period because of short-term reversal \cite{Jeg90}, and returns seven to twelve
+months before formation carry most of the effect \cite{NM12}. The factor's market exposure varies with past market
+returns \cite{GM01}, which causes crashes when the market rebounds after a decline \cite{DM16}.
+
+\emph{Replication.} Style analysis regresses a fund's returns on a few indices \cite{Sha92}, hedge-fund returns are
+cloned with liquid factors \cite{HL07}, an $\ell_1$ penalty yields portfolios with few active positions
+\cite{BDDGL09}, and index tracking with few assets is reviewed in \cite{BFP18}. \emph{Methods.} The Lasso \cite{Tib96} selects variables through an $\ell_1$ penalty, the Elastic Net \cite{ZH05} adds
+an $\ell_2$ penalty that spreads weight over correlated predictors, and ridge regression \cite{HK70} shrinks without
+selecting; refitting the Lasso selection by least squares gives the relaxed Lasso \cite{Mei07}. The Lasso recovers the
+true variables only under an irrepresentable condition that fails when predictors are strongly correlated \cite{ZY06},
+as stock returns are, so its selection can change with small changes in the data. Stability selection counts selection
+frequencies over subsamples \cite{MB10}, and \cite{NSB18} reviews measures of selection stability, among them the
+Jaccard index. PCR \cite{Mas65} and Ward's clustering \cite{War63} summarise the candidates by a few components or
+groups instead of selecting them. Validation for time series is discussed in \cite{BB12}.
+
+\emph{Characteristics.} Characteristics such as past returns can act as instruments for time-varying factor
+loadings \cite{KPS19}; the stochastic discount factor is not sparse in characteristics but is well summarised by a few
+principal components of characteristic-sorted portfolios \cite{KNS20}; and price trends are among the most informative
+predictors of returns \cite{GKX20}. A factor built from a characteristic may thus be simpler to represent with
+characteristic-sorted portfolios than with stocks, which motivates the main analysis.
+
+% ======================================================================================================================
+\section{The methodology applied}\label{sec:method}
+
+\subsection{Rolling estimation and validation}
+Every model is estimated on a rolling window that ends in month $t$ and applied unchanged to the returns of month
+$t+1$; it is re-estimated every month. Every estimator, including the standardisation of the returns, is fitted on the
+window only, and a stock without a return in month $t+1$ contributes zero. The window ends run from December 1979 to
+November 2024 (540 predicted months). Design choices, such as the window length, use the 180 months of 1980--1994
+(validation period). Unless stated otherwise, the reported results cover the 360 months of 1995--2024 (test period).
+
+The penalties and the number of principal components are chosen inside each window by validation ordered in time: five
+folds, each trained on the first months of the window and validated on the months that follow. With 36 months, the
+folds are trained on 6, 12, 18, 24 and 30 months and validated on the next 6 (3 for PCR, so that every training fold
+has at least 21 months). The penalty thus uses no information from the predicted month.
+
+\subsection{Main analysis: lag portfolios and limit on the number of stocks}\label{sec:mainmethod}
+\emph{Lag portfolios.} The lag portfolio $\ell \in \{1, \dots, 24\}$ is formed at the end of month $m-1$ by ranking the
+universe on the return of month $m-\ell$, buying the $q$ stocks with the highest return and selling the $q$ stocks with
+the lowest, with equal weights. Lag 1 is excluded from the factor's formation period, lags 2 to 12 form it and lags 13
+to 24 lie outside it. The first results use $q = 50$, the deciles of the universe.
+
+\emph{Lasso.} With $Z_t$ the standardised returns of the candidates and $y_t$ the factor over the $T$ months of the
+window, the Lasso solves
+\begin{equation}\label{eq:lasso}
+  \min_{a,\beta}\ \frac{1}{2T} \lVert y_t - a\mathbf{1} - Z_t\beta \rVert_2^2 + \lambda \lVert \beta \rVert_1,
+\end{equation}
+with $\lambda$ chosen among 40 values. The weight on the return of candidate $j$ is
+$b_{j,t} = \hat\beta_{j,t}/\hat\sigma_{j,t}$, with $\hat\sigma_{j,t}$ its standard deviation in the window. The
+candidates are here the 24 lag portfolios. The window length is chosen on the validation period among 12, 24, 36, 60
+and 96 months. Ordinary least squares (OLS) on lags 2 to 12, which uses the definition of the factor, serves as a benchmark.
+
+\emph{Limit on the number of stocks.} Since each lag portfolio is a portfolio of stocks, the weights $b_{\ell,t}$
+imply a weight on each stock,
+\begin{equation}\label{eq:stockweights}
+  w_{i,t} = \frac{1}{q} \sum_{\ell=1}^{24} b_{\ell,t} \bigl( \mathbf{1}\{i \in W^{\ell}_t\} - \mathbf{1}\{i \in L^{\ell}_t\} \bigr),
+\end{equation}
+where $W^{\ell}_t$ and $L^{\ell}_t$ are the stocks bought and sold by lag portfolio $\ell$. The size $q$ is chosen on
+the validation period among 25, 50, 100 and 200, and only the $n$ stocks with the largest $|w_{i,t}|$ are kept, with
+$n \in \{100, 50, 25, 10, 5\}$. The ranking thus proposes the stocks, the Lasso decides which past months matter, and
+the limit keeps the stocks that are extreme in these months. The limited portfolio is rescaled by a regression of the
+factor on its return over the 36 previous months, as the momentum rule below.
+
+\subsection{Momentum rule}
+The rule uses the definition of the factor and estimates no selection. At the end of month $t$, the stocks are ranked on their return from month $t-11$ to $t-1$ (months $-12$ to $-2$ relative to the holding month) and
+\begin{equation}\label{eq:rule}
+  m^{(k)}_{t+1} = \frac{1}{k}\sum_{i \in W_t} r_{i,t+1} - \frac{1}{k}\sum_{i \in L_t} r_{i,t+1},
+\end{equation}
+where $W_t$ and $L_t$ are the $k$ stocks with the highest and lowest past return. Its replica is
+$a_t + b_t\, m^{(k)}_{t+1}$, with $a_t, b_t$ estimated by OLS on the 36 previous months. It
+holds $2k$ stocks and is compared with the limited portfolios of the same size (12 + 12 for 25 stocks and 2 + 2 for
+5). The rule with $k = 25$ is the \emph{naive benchmark} of the second analysis.
+
+\subsection{Replication quality}
+Each replica is evaluated on the test months by its correlation with the factor, its annualised tracking error
+$\sqrt{12}\,\mathrm{sd}(f_{t+1} - \hat f_{t+1})$ and its out-of-sample coefficient of determination
+\begin{equation}\label{eq:r2}
+  R^2 = 1 - \textstyle\sum_{t} (f_{t+1} - \hat f_{t+1})^2 \big/ \sum_{t} (f_{t+1} - \bar f)^2,
+\end{equation}
+with $\bar f$ the mean of the factor over the test months: the share of the factor's variance reproduced by the
+replica, negative when the replica does worse than the constant $\bar f$. $R^2$ is also computed on the 67 stress
+months (dot-com bust, 2000:03--2002:10; financial crisis, 2007:10--2009:06; momentum crash, 2009:03--2009:09; COVID-19,
+2020:02--2020:12) and on the 293 calm months.
+
+\subsection{Stability of the selection}
+For selected sets $S_t$, of stocks or of lags, the retention at horizon $h$ is the share of the assets selected at $t$
+that are still selected $h$ months later,
+\begin{equation}\label{eq:stability}
+  \rho(h) = \operatorname{mean}_t \bigl( |S_t \cap S_{t+h}| \,/\, |S_t| \bigr),
+\end{equation}
+averaged over the windows with $S_t \neq \emptyset$. It depends on the size of the selection: a random draw of $n$ assets among $N$ keeps
+on average a share $n/N$ of a previous selection, the level of a selection without memory. Two other
+references are used. The momentum rule measures how fast the holdings of a momentum portfolio are renewed. The
+placebo fits the same Lasso to Gaussian noise with the factor's standard deviation (three draws): consecutive windows
+share most of their months, so part of any selection persists for that reason alone.
+
+\subsection{Second analysis: replicas from the returns of the stocks}\label{sec:secondmethod}
+The candidates are now the stocks of the universe at the end of month $t$ that have a return in each month of the
+window, 474 on average, and the models receive nothing but their returns. Each method has a role. The Lasso tests
+whether a few stocks suffice, the Elastic Net whether its weakness comes from choosing among similar stocks, and ridge
+regression whether it comes from holding few stocks. PCR and clustering test whether the factor is low-dimensional in
+components or groups rather than in stocks.
+
+\emph{Window length.} The window length balances two effects. A short window follows the changes in the stocks'
+relation to the factor, but gives few observations for several hundred candidates. A long window gives more
+observations, but older ones, which describe stocks that may no longer be winners or losers. On the validation period,
+the $R^2$ of the Lasso is $-0.14$, $-0.03$, 0.10, 0.09 and 0.00 with windows of 12, 24, 36, 60 and 120 months; 36
+months is retained.
+
+\emph{Regularised regression.} The Lasso \eqref{eq:lasso} is compared with the Elastic Net, with penalty
+$\lambda\bigl(\alpha\lVert\beta\rVert_1 + \tfrac{1-\alpha}{2}\lVert\beta\rVert_2^2\bigr)$ and
+$\alpha \in \{0.1, 0.3, 0.5, 0.7, 0.9\}$, and with ridge regression, with penalty $\lambda\lVert\beta\rVert_2^2$. Two
+families hold a fixed number of stocks with weights estimated by OLS: the first $k$ stocks to enter the solution path
+of \eqref{eq:lasso} as $\lambda$ decreases (\emph{Lasso path}), as in the relaxed Lasso, and $k$ random candidates
+(\emph{random}, mean of five draws).
+
+\emph{Principal components and clusters.} PCR regresses the factor on the first $k$ principal components of $Z_t$,
+$k \in \{1, 2, 3, 5, 7, 10, 15, 20\}$, and holds all candidates. Ward's clustering is applied to the standardised
+return series, whose squared distances are proportional to one minus their correlations, and the tree is cut into $K$
+clusters. The factor is then regressed by OLS either on the $K$ equal-weighted cluster portfolios or on one stock per
+cluster, the stock most correlated with its cluster portfolio; $K \in \{2, 5, 10, 20\}$ is chosen on the validation
+period.
+
+\subsection{Portfolio comparison}
+The stock weights of the replicas are also scaled to a gross exposure $\sum_i |w_{i,t}| = 2$, that of UMD and of the
+momentum rule, and the portfolios are compared on their returns, their composition (net exposure
+$\sum_i w_{i,t}$, overlap with the naive benchmark) and their trading: the mean length of the spells during which a
+stock stays selected, the monthly turnover $\sum_i |w_{i,t+1} - w_{i,t}|/4$ (one for a complete replacement) and the
+break-even cost, the mean return divided by the mean of $\sum_i |w_{i,t+1} - w_{i,t}|$. Returns are gross of trading
+costs and short-selling fees.
+
+% ======================================================================================================================
+\section{The data set: source and cleaning}\label{sec:data}
+
+The stock data are the monthly stock file of the Center for Research in Security Prices (CRSP) \cite{CRSP}, accessed
+through Wharton Research Data Services and cleaned in an earlier project of the author (Applied Investment, HEC
+Lausanne). The panel contains the common stocks (share codes 10 and 11) of NYSE, AMEX and NASDAQ. Delisted firms are
+kept and their delisting returns combined with their last return, a return of $-30\%$ is imputed to the 100 stocks
+dropped by their exchange without a delisting return, letter codes in the return fields are set to missing, and
+duplicate stock-months, which differ only in the dividend amount, are merged. From January 1970 to December 2024 the
+panel has 3,326,336 stock-months for 25,523 stocks; 3.0\% of the returns and 2.9\% of the market capitalisations are
+missing.
+
+At the end of each month, the universe consists of the 500 largest stocks by market capitalisation among those with an
+absolute price of at least 5 USD, a simple proxy for liquidity; only data available at that date are used. The
+universe holds 73\% to 90\% of the total market capitalisation (median 82\%), and 2,679 stocks belong to it at least
+once. The 166 members without a CRSP row in the following month contribute a zero return in that month.
+
+The momentum factor, the market excess return and the Treasury bill rate come from the Kenneth R.\ French Data
+Library \cite{Fre26}, in files built from the September 2026 CRSP database. UMD is the average return of two high
+prior-return portfolios minus that of two low prior-return portfolios, among six value-weighted portfolios formed on
+size and on the return from month $-12$ to $-2$ with NYSE breakpoints \cite{FF93}. Excess returns are returns minus the
+Treasury bill rate. The two sources are aligned in time: the momentum rule \eqref{eq:rule} with 50 + 50 stocks has a
+correlation of 0.88 with UMD in the same month and of $-0.003$ and 0.03 one month before and after. Over 1970--2024,
+UMD has an annualised mean of 6.9\%, a volatility of 15.0\% and a Sharpe ratio of 0.46 (0.89 in 1970--1999 and 0.13
+in 2000--2024), a skewness of $-1.31$ and a maximum drawdown of $-58\%$; its worst month, April 2009, lost 34\%.
+
+% ======================================================================================================================
+\section{The implementation}\label{sec:implementation}
+
+\begin{sloppypar}   % long package names: no line past the margin
+The code is written in Python 3.11.9 with numpy, pandas, scipy, scikit-learn \cite{PVG11} and matplotlib, in pinned
+versions (scikit-learn 1.7.2). The estimators come from scikit-learn (\texttt{StandardScaler}, \texttt{PCA},
+\texttt{LassoCV}, \texttt{ElasticNetCV}, \texttt{RidgeCV}, \texttt{lasso\_path}, and \texttt{GridSearchCV} with
+\texttt{TimeSeriesSplit}), the clustering from \texttt{scipy.\allowbreak cluster.\allowbreak hierarchy}
+\cite{VGO20}. The repository
+(\url{https://github.com/Shakk067/ADA-Project}) has one notebook per stage and a module \texttt{helpers.py} with the shared
+functions and conventions (no look-ahead, estimators fitted on the window only, design choices on the validation
+period): \texttt{01} prepares the data, \texttt{02} chooses the window length, \texttt{03} runs PCA, PCR and the
+clusters, \texttt{04} the regularised regressions, \texttt{05} the stability of the stock selections and the naive benchmark,
+\texttt{06} the main analysis (lag portfolios and limit on the number of stocks), and \texttt{07} writes the tables of this paper. Each notebook ends with
+automated checks, for instance that a replica equals the return of its stocks with their weights, that no validation
+fold is trained on later months, and that the Lasso path recovers stocks planted in synthetic data. Random draws use
+fixed seeds and the notebooks run in about 30 minutes. The Lasso results depend slightly on the version of
+scikit-learn, whose solver stops at a tolerance on short windows.
+\end{sloppypar}
+
+% ======================================================================================================================
+\section{Results}\label{sec:results}
+
+\subsection{Which past months carry the factor}
+Over the test period, lags 2 to 12 have an average correlation of 0.39 with the factor, lag 1 0.24 and lags 13 to 24
+0.04 (Figure~\ref{fig:lags}a). On the validation period, the Lasso on the 24 lag portfolios does best with 96-month
+windows ($R^2$ 0.73, against 0.61 with 36 months), the longest window tested. This is consistent with the composition
+of these portfolios being updated every month, so that older observations remain informative. On the test period it
+explains 56\% of the factor's variance (59\% in stress months, 53\% in calm months), close to the 60\% of OLS on the
+eleven formation lags (Table~\ref{tab:replicas}).
+
+The selection matches the definition of the factor (Figure~\ref{fig:lags}b): lags 2 to 12 are selected in 90\% of the
+windows with a mean weight of $+0.13$, lag 1 in 63\% with $+0.06$, and lags 13 to 24 in 49\% with a weight close to
+zero. The Lasso identifies how old a return must be to matter, not a season: lags 12 and 24, which look at the same
+calendar month one and two years earlier, do not stand out (mean weights of 0.07 and $-0.01$, against 0.13 for lags 2
+to 11). This first representation is not sparse, however. The median window selects 17 of the 24 portfolios, which
+together hold several hundred stocks; the limit on the number of stocks addresses this point.
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth]{lag_selection.pdf}
+  \caption{(a) Correlation of each lag portfolio with the factor, 1995--2024. (b) Share of the test windows in which
+  the Lasso selects each lag, 96-month windows.}\label{fig:lags}
+\end{figure}
+
+\subsection{How many stocks are needed}
+With 25, 50, 100 and 200 stocks on each side of the lag portfolios, the validation $R^2$ is 0.66, 0.73, 0.77 and 0.72.
+Small portfolios carry the noise of a few stocks and very large ones include stocks with an ordinary past return;
+$q = 100$ is retained.
+
+Table~\ref{tab:limit} and Figure~\ref{fig:limit}a answer the first question. Without a limit, the replica holds 496
+stocks and reaches an $R^2$ of 0.55. The 25 stocks with the largest weights keep an $R^2$ of 0.51, with a correlation
+of 0.72 instead of 0.74 and a tracking error of 11.9\% instead of 11.4\%: most of what the lag portfolios reproduce is
+carried by 5\% of the stocks. Below this size the quality falls, to 0.40 with ten stocks and 0.26 with five, as the
+returns specific to each stock are no longer diversified. The cost of the limit is concentrated in calm months, where
+the $R^2$ goes from 0.47 to 0.37 with 25 stocks and 0.21 with ten. In stress months, when the factor's moves are
+large, 25 stocks do as well as 496 (0.63 against 0.61).
+
+\begin{table}[tbp]
+  \centering\footnotesize
+  \caption{Limit on the number of stocks, 1995--2024. Lag portfolios: stocks with the largest weights in the Lasso
+  combination of 24 lag portfolios. Momentum rule: half past winners, half past losers. Corr.: correlation with the
+  factor; TE: annualised tracking error; 1 m.\ and 12 m.: share of the stocks still selected 1 and 12 months later;
+  Random: this share for a random draw of the same size; Turn.: share of the portfolio replaced per month.}
+  \label{tab:limit}
+  \inputtable{paper_limit.tex}
+\end{table}
+
+\begin{figure}[tbp]
+  \centering
+  \includegraphics[width=\textwidth]{lag_stock_limit.pdf}
+  \caption{Limit on the number of stocks, 1995--2024: (a) out-of-sample $R^2$; (b) share of the stocks still selected
+  one month later. Star: Lasso applied directly to the stocks (second analysis), at its median size.}\label{fig:limit}
+\end{figure}
+
+The momentum rule has a higher $R^2$ at every size (0.42 with ten stocks, 0.59 with 24, 0.70 with 50 and 0.76 with
+100), but the difference is significant only with 50 and 100 stocks; with 25 it is 0.08 (95\% interval from $-0.02$ to
+0.18, from 5,000 samples of the test months drawn in blocks of 12). The Lasso thus does not improve on the definition
+of the factor; it recovers this definition from the data. The gap widens with the number of stocks, as the lag
+portfolios stop improving beyond 25 to 50 stocks. The two selections also converge when the limit tightens: 52\% of the 25 stocks kept, and 74\% of the five,
+belong to the rule with 25 past winners and 25 past losers, against 29\% of the hundred. The stocks with the largest
+weights are thus mostly those that the definition of momentum would choose: by weighting the past months, the Lasso
+recovers a large part of the ranking. As portfolios of gross exposure two, the 25 stocks return 14\% a year with a
+Sharpe ratio of 0.36, against 22\% and 0.56 for the rule with 24 stocks, before trading costs.
+
+The size that suffices is not a constant. Over 1983--1994, the limit to 25 stocks lowers the $R^2$ from 0.68 to 0.33,
+and the $R^2$ still rises between 50 stocks (0.55) and 100 (0.59). The result supports a few dozen stocks rather than
+a precise number.
+
+\subsection{How stable the representation is}
+The answer to the second question depends on what is followed. The stocks are not stable (Table~\ref{tab:limit},
+Figure~\ref{fig:limit}b). With a limit of 25, 28\% of them are still selected one month later and 6\% one year later,
+close to the 5\% of a random draw, and 73\% of the portfolio is replaced every month. The momentum rule, whose
+holdings are renewed as the formation period rolls forward, keeps 62\% of its stocks after one month and replaces 38\%
+of the portfolio, but after one year it keeps only 9\%. Neither selection has a lasting list of stocks, and the
+replica trades more than the rule for a lower quality.
+
+The lags are more stable, but their retention must be read against the number of lags selected
+(Table~\ref{tab:retention}). With 36-month windows, 84\% of the selected lags are still selected one month later,
+68\% after one year and 60\% after four years, when the two windows share no data. The Lasso selects on average 12.7
+of the 24 lags, so that a random draw of the same size would already keep 53\%: the exact list of lags is only
+slightly more persistent than chance. What persists is the group of lags that define momentum, selected in 90\% of the
+96-month windows, against one half for older lags. This group is not found by accident: fitted to noise, the same
+Lasso selects 1.0 lag on average and none in 72\% of the windows.
+
+\begin{table}[tbp]
+  \centering\footnotesize
+  \caption{Share of the selected assets still selected $h$ months later, 540 windows of 36 months. Naive benchmark: 25
+  past winners and 25 past losers. Placebo: the Lasso fitted to Gaussian noise (mean of three draws). A random draw of
+  the same size would keep about 53\% of the lags, 3\% of the stocks of the Lasso and 10\% of those of the naive
+  benchmark.}\label{tab:retention}
+  \inputtable{paper_retention.tex}
+\end{table}
+
+\subsection{Second analysis: replication from the returns of the stocks}\label{sec:second}
+In the main analysis, the sorting gives the Lasso part of the definition of momentum. The second analysis removes this
+information and leaves the universe as it is. The models now receive the returns of about 474 stocks, without any
+sorting, and must find by themselves which ones
+reproduce the factor (Table~\ref{tab:replicas}).
+
+\begin{table}[tbp]
+  \centering\footnotesize
+  \caption{Out-of-sample replication of the momentum factor, 1995--2024 (360 months, 67 of them stress months).
+  Corr.: correlation with the factor; TE: annualised tracking error. Lag portfolios of 50 + 50 stocks, without a limit
+  on the number of stocks. The Lasso-path row holds the number of stocks that is best on the test period and is
+  therefore optimistic.}\label{tab:replicas}
+  \inputtable{paper_replicas.tex}
+\end{table}
+
+\emph{Principal components and clusters.} Within a window, the first principal component of the standardised returns
+explains 31\% of their variance on average, but only 15\% of the variance of the factor, and the component that
+explains most of the factor changes from one window to the next. Out of sample, PCR
+improves slowly with the number of components, from an $R^2$ of 0.06 with one to 0.28 with thirty, all candidates
+being held; with the number chosen in each window it reaches 0.19. Clustering does not isolate the factor either: the
+$R^2$ is at most 0.17 with cluster portfolios and 0.02 with one stock per cluster. Clusters summarise the co-movement of returns, whereas
+momentum ranks stocks on past returns that change every month.
+
+\emph{Regularised regression.} The Lasso holds a median of 16 stocks and explains on average 63\% of the factor's
+variance within its window, but 14\% out of sample. In 77 of the 360 test months it holds no stock, validation
+preferring the constant. The Elastic Net behaves in the same way, and ridge regression, with a median of 477 stocks,
+reaches 0.21, the highest value among the models tuned by validation. With the same 36-month windows, the Lasso on the
+lag portfolios reaches 0.39.
+
+\emph{Number of stocks.} The first stocks of the Lasso path with OLS weights reach an $R^2$ of 0.18 with three stocks
+and fall to $-0.03$ with twenty, while their in-sample $R^2$ rises from 0.46 to 0.97.
+Random stocks give a negative $R^2$ at every size, so the Lasso selection carries some information. The contrast with
+the main analysis is large: with 25 stocks chosen from the lag portfolios, the $R^2$ is 0.51.
+
+\emph{Why the models fail.} The models look for stocks whose returns moved with the factor in the same months, whereas
+momentum depends on the order of time: past returns decide current positions. For a given penalty, reordering the months
+of a window would leave the weights unchanged, so the ranking on past returns is not visible to these models. A replica
+estimated from stocks gives each stock a single weight for the 36 months of a
+window, whereas a stock stays selected by the naive benchmark for 2.9 months on average (Table~\ref{tab:naive}). One
+weight per stock cannot follow these changes, and one weight per stock and month would require far more parameters than
+observations. When the Lasso weights are frozen at the end of a window, the correlation of the replica with the factor
+falls from 0.45 one month later to 0.01 twelve months later (validation period). The lag portfolios remove this
+constraint: their composition is updated every month, so a fixed weight on a portfolio implies changing weights on the
+stocks.
+
+\subsection{Second analysis: stability and portfolios of the stock selections}
+Half of the stocks selected by the Lasso (51\%) are still selected one month later, 16\% after one year and 3\% after
+three years, what a random draw would keep (Table~\ref{tab:retention}). The naive benchmark keeps 65\%, 14\% and 11\%.
+The placebo keeps 36\% after one month, more than two thirds of the Lasso's retention, so much of the month-to-month persistence
+of the Lasso selection comes from the overlap of consecutive windows. The Lasso's
+one-month retention is slightly higher in stress than in calm months (55\% against 50\%).
+
+As portfolios (Table~\ref{tab:naive}), the two selections have little in common. Only 14\% of the Lasso positions
+belong to the naive benchmark, and the Lasso portfolio, which holds no stock in 77 months, is net short ($-0.53$) with
+a market beta of $-0.86$, against $-0.34$ for UMD and $-0.26$ for the naive benchmark. It returns $-0.3\%$ a year
+with a volatility of 35\% and a drawdown of $-94\%$, while the naive benchmark returns 14.9\% with a volatility of
+33\%. Its positions last 1.8 months against
+2.9 and it replaces 45\% of the portfolio every month against 35\%; with a negative mean return before costs, no cost
+level makes it profitable, whereas the naive benchmark breaks even at 89 basis points per unit traded. The Lasso's
+long positions are past winners (top decile) 17\% of the time and its short positions past losers 17\% of the time,
+against 10\% for the stocks not held, but its short positions have a beta of 1.16 and its long positions 0.86: the
+Lasso picks up the momentum ranking weakly and mostly reproduces the factor's negative beta.
+
+\begin{table}[tbp]
+  \centering\footnotesize
+  \caption{Lasso selection and naive benchmark as portfolios of gross exposure two, 1995--2024, gross of trading
+  costs. Turnover: share of the portfolio replaced per month; break-even cost: mean return per unit
+  traded.}\label{tab:naive}
+  \inputtable{paper_naive.tex}
+\end{table}
+
+The Lasso portfolio does best when the factor does worst: it returns 9.5\% a year in stress months, when UMD loses
+2.3\%, and loses 2.5\% in calm months, when UMD gains 6.0\%. The naive benchmark tracks the factor in every decade
+($R^2$ between 0.57 and 0.77) with a positive return in each. A replica can thus reproduce part of the factor's
+variance and miss its premium.
+
+% ======================================================================================================================
+\section{Conclusion}\label{sec:conclusion}
+
+Momentum can be represented by a small number of stocks, but not by the same ones over time. When the candidates are
+sorted on past returns, 25 stocks explain 51\% of the variance of the momentum factor out of sample, almost as much as
+the 496 stocks held without a limit (55\%); with ten stocks the share falls to 40\% and with five to 26\% (Q1). These
+stocks are renewed quickly: 28\% remain after one month, and after one year hardly more than in a random draw. What is
+stable is the information that selects them: the Lasso assigns its weights to the months that define momentum in nine
+windows out of ten, although over several years the exact list of lags is only slightly more persistent than chance (Q2). The sparse
+representation of momentum is therefore a rule applied to changing stocks, not a list of stocks.
+
+The second analysis shows what this result owes to the sorting. Given the returns of the stocks only, the models tuned
+by validation explain at most 21\% of the variance, and the Lasso 14\% (Q3). These models look for stocks that moved with the factor and give them a
+fixed weight, whereas the stocks that make up momentum change every few months. The weak fit is therefore expected from the
+construction of the models; the second analysis measures how much is lost without the sorting. With the same
+number of stocks, no estimated replica improves on the momentum rule, which applies the definition of the factor.
+
+These conclusions have limits. The lag portfolios use the same information as the factor, so the quality of the main
+replica is partly by construction; the second analysis measures this part. The number of stocks that suffices depends
+on the period, and was larger in 1983--1994. The universe of the 500 largest stocks excludes the small stocks of UMD,
+which caps the quality of any replica (0.76 for the rule with 100 stocks). The portfolio comparison ignores trading costs and short-selling constraints, which would weigh on replicas renewed this
+fast, and the stress periods are defined after the fact. Natural extensions are other factors, spaces with several
+characteristics \cite{KPS19}, and selection methods designed for stability \cite{MB10}.
+
+% ======================================================================================================================
+\appendix
+\section{Declaration of tools used}\label{sec:tools}
+
+Generative AI was used  to write and revise parts of the coding, and to draft the text of this paper. It also made the slides of the video.
+The author chose the research question and the data, decided on the design of the analyses and takes responsibility for the code, the results and
+the text.
+
+
+\emph{Other tools.} Visual Studio Code, Overleaf and GitHub, Claude.
+
+% ======================================================================================================================
+{\small
+\begin{thebibliography}{99}
+
+\bibitem{BFP18}
+{\sc K.~Benidis, Y.~Feng, and D.~P. Palomar}, {\em Optimization methods for financial index tracking: From theory to
+practice}, Found. Trends Optim., 3 (2018), pp.~171--279.
+
+\bibitem{BB12}
+{\sc C.~Bergmeir and J.~M. Ben\'{\i}tez}, {\em On the use of cross-validation for time series predictor evaluation},
+Inform. Sci., 191 (2012), pp.~192--213.
+
+\bibitem{BDDGL09}
+{\sc J.~Brodie, I.~Daubechies, C.~De~Mol, D.~Giannone, and I.~Loris}, {\em Sparse and stable {M}arkowitz portfolios},
+Proc. Natl. Acad. Sci. USA, 106 (2009), pp.~12267--12272.
+
+\bibitem{Car97}
+{\sc M.~M. Carhart}, {\em On persistence in mutual fund performance}, J. Finance, 52 (1997), pp.~57--82.
+
+\bibitem{CRSP}
+{\sc Center for Research in Security Prices}, {\em {CRSP} {US} Stock Database, monthly stock file}, University of
+Chicago Booth School of Business, accessed through Wharton Research Data Services.
+
+\bibitem{DM16}
+{\sc K.~Daniel and T.~J. Moskowitz}, {\em Momentum crashes}, J. Financ. Econ., 122 (2016), pp.~221--247.
+
+\bibitem{FF93}
+{\sc E.~F. Fama and K.~R. French}, {\em Common risk factors in the returns on stocks and bonds}, J. Financ. Econ., 33
+(1993), pp.~3--56.
+
+\bibitem{Fre26}
+{\sc K.~R. French}, {\em Data Library}, Tuck School of Business, Dartmouth College,
+\url{https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html}, files of September 2026.
+
+\bibitem{GM01}
+{\sc B.~D. Grundy and J.~S. Martin}, {\em Understanding the nature of the risks and the source of the rewards to
+momentum investing}, Rev. Financ. Stud., 14 (2001), pp.~29--78.
+
+\bibitem{GKX20}
+{\sc S.~Gu, B.~Kelly, and D.~Xiu}, {\em Empirical asset pricing via machine learning}, Rev. Financ. Stud., 33 (2020),
+pp.~2223--2273.
+
+\bibitem{HL07}
+{\sc J.~Hasanhodzic and A.~W. Lo}, {\em Can hedge-fund returns be replicated?: The linear case}, J. Invest. Manag., 5
+(2007), pp.~5--45.
+
+\bibitem{HK70}
+{\sc A.~E. Hoerl and R.~W. Kennard}, {\em Ridge regression: Biased estimation for nonorthogonal problems},
+Technometrics, 12 (1970), pp.~55--67.
+
+\bibitem{Jeg90}
+{\sc N.~Jegadeesh}, {\em Evidence of predictable behavior of security returns}, J. Finance, 45 (1990), pp.~881--898.
+
+\bibitem{JT93}
+{\sc N.~Jegadeesh and S.~Titman}, {\em Returns to buying winners and selling losers: Implications for stock market
+efficiency}, J. Finance, 48 (1993), pp.~65--91.
+
+\bibitem{KPS19}
+{\sc B.~T. Kelly, S.~Pruitt, and Y.~Su}, {\em Characteristics are covariances: A unified model of risk and return},
+J. Financ. Econ., 134 (2019), pp.~501--524.
+
+\bibitem{KNS20}
+{\sc S.~Kozak, S.~Nagel, and S.~Santosh}, {\em Shrinking the cross-section}, J. Financ. Econ., 135 (2020),
+pp.~271--292.
+
+\bibitem{Mas65}
+{\sc W.~F. Massy}, {\em Principal components regression in exploratory statistical research}, J. Amer. Statist.
+Assoc., 60 (1965), pp.~234--256.
+
+\bibitem{Mei07}
+{\sc N.~Meinshausen}, {\em Relaxed {L}asso}, Comput. Statist. Data Anal., 52 (2007), pp.~374--393.
+
+\bibitem{MB10}
+{\sc N.~Meinshausen and P.~B\"uhlmann}, {\em Stability selection}, J. R. Stat. Soc. Ser. B Stat. Methodol., 72 (2010),
+pp.~417--473.
+
+\bibitem{NSB18}
+{\sc S.~Nogueira, K.~Sechidis, and G.~Brown}, {\em On the stability of feature selection algorithms}, J. Mach. Learn.
+Res., 18 (2018), pp.~1--54.
+
+\bibitem{NM12}
+{\sc R.~Novy-Marx}, {\em Is momentum really momentum?}, J. Financ. Econ., 103 (2012), pp.~429--453.
+
+\bibitem{PVG11}
+{\sc F.~Pedregosa, G.~Varoquaux, A.~Gramfort, et~al.}, {\em Scikit-learn: Machine learning in {P}ython}, J. Mach.
+Learn. Res., 12 (2011), pp.~2825--2830.
+
+\bibitem{Sha92}
+{\sc W.~F. Sharpe}, {\em Asset allocation: Management style and performance measurement}, J. Portf. Manag., 18
+(1992), pp.~7--19.
+
+\bibitem{Tib96}
+{\sc R.~Tibshirani}, {\em Regression shrinkage and selection via the lasso}, J. Roy. Statist. Soc. Ser. B, 58
+(1996), pp.~267--288.
+
+\bibitem{VGO20}
+{\sc P.~Virtanen, R.~Gommers, T.~E. Oliphant, et~al.}, {\em {SciPy} 1.0: Fundamental algorithms for scientific
+computing in {P}ython}, Nature Methods, 17 (2020), pp.~261--272.
+
+\bibitem{War63}
+{\sc J.~H. Ward}, {\em Hierarchical grouping to optimize an objective function}, J. Amer. Statist. Assoc., 58 (1963),
+pp.~236--244.
+
+\bibitem{ZY06}
+{\sc P.~Zhao and B.~Yu}, {\em On model selection consistency of {L}asso}, J. Mach. Learn. Res., 7 (2006),
+pp.~2541--2563.
+
+\bibitem{ZH05}
+{\sc H.~Zou and T.~Hastie}, {\em Regularization and variable selection via the elastic net}, J. R. Stat. Soc. Ser. B
+Stat. Methodol., 67 (2005), pp.~301--320.
+
+\end{thebibliography}
+}
+
+\end{document}
